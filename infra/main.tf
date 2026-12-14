@@ -4,13 +4,11 @@ locals {
 
 # ---------------------------------------------------------------------------
 # Data: reservations table
-# Fixed provisioned capacity (1 WCU). Accepted for cost in ADR-001.
+# On-demand capacity. See ADR-002 (supersedes ADR-001).
 # ---------------------------------------------------------------------------
 resource "aws_dynamodb_table" "reservations" {
   name           = "${local.name}-reservations"
-  billing_mode   = "PROVISIONED"
-  read_capacity  = 1
-  write_capacity = 1
+  billing_mode   = "PAY_PER_REQUEST"
   hash_key       = "pk"
 
   attribute {
