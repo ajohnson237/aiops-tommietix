@@ -321,8 +321,8 @@ def deploy_gate():
     """Second human gate: Terraform shows the plan and asks for 'yes' before changing AWS."""
     if ask("Build & deploy now with terraform apply? [y/N]") != "y":
         say("  Not deployed. Run later: terraform -chdir=infra apply", YELLOW)
-        return
-    subprocess.run(["terraform", f"-chdir={REPO / 'infra'}", "apply"], check=False)
+        return False
+    return subprocess.run(["terraform", f"-chdir={REPO / 'infra'}", "apply"], check=False).returncode == 0
 
 
 def write_record(folder, prefix, markdown):

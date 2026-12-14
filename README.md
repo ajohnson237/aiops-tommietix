@@ -59,6 +59,11 @@ review as a comment, with suggested fixes as diffs. Delete the key after the cou
 
 ## Demo (about 10 minutes)
 
+**One-terminal version:** `./scripts/demo.sh` runs the coding agent, then the AIOps agent with the
+ticket drop in the same window (press Enter to start it), and offers a re-run after the fix deploys.
+
+**Two-terminal version:**
+
 Keep the CloudWatch dashboard open (`terraform -chdir=infra output dashboard_url`).
 
 1. **Design time:** `python3 agents/code_review.py`

@@ -12,12 +12,15 @@ code; a human approves the fix, and Terraform asks again before deploying it.
 import argparse
 import collections
 import datetime as dt
+import subprocess
+import sys
+import threading
 import time
 
 import common  # noqa: F401  (imported first: sets warning filters)
 import boto3
 
-from common import (BOLD, RESET, CYAN, DIM, GREEN, RED, REGION, REPO_TOOLS, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
+from common import (BOLD, RESET, CYAN, DIM, GREEN, RED, REGION, REPO, REPO_TOOLS, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
                     commit_record, deploy_gate, pick_model, plan_edits, recent_git_commits, run_agent, say,
                     show_diff, write_record)
 
@@ -219,13 +222,54 @@ def to_markdown(r, alarm, model_id, usage, calls, seconds):
 """
 
 
-def wait_for_alarm(poll):
-    say(f"Watching alarm {ALARM} (every {poll}s). Start the load test in another terminal.", DIM)
+LOAD = [sys.executable, str(REPO / "load" / "ticket_drop.py")]
+
+
+class TicketDrop:
+    """Runs load/ticket_drop.py in the background and shows its progress lines here,
+    so the whole demo fits in one terminal window."""
+
+    def __init__(self, seconds):
+        self.proc = subprocess.Popen(LOAD + ["--seconds", str(seconds)], cwd=REPO, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1)
+        self.show = True
+        self.lines = []
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self):
+        for line in self.proc.stdout:
+            line = line.rstrip()
+            self.lines.append(line)
+            if self.show and line.strip():
+                say(f"  {CYAN}[ticket drop]{RESET} {line.strip()}")
+
+    def stop(self):
+        self.show = False
+        if self.proc.poll() is None:
+            self.proc.terminate()
+
+
+def wait_for_alarm(poll, load=None):
+    if load is None:
+        say(f"Watching alarm {ALARM} (every {poll}s). Start the load test in another terminal.", DIM)
     while True:
         a = describe_alarm()
         if a.get("state") == "ALARM":
             return a
-        say(f"  {time.strftime('%H:%M:%S')}  {a.get('state')}", DIM)
+        if load is None:
+            say(f"  {time.strftime('%H:%M:%S')}  {a.get('state')}", DIM)
+        elif load.proc.poll() is not None:
+            say("  Ticket drop finished; still waiting for the alarm (CloudWatch can lag a minute)...", DIM)
+        time.sleep(poll)
+
+
+def wait_until_ok(poll):
+    """Before a ticket drop, make sure the alarm isn't still red from an earlier run."""
+    warned = False
+    while describe_alarm().get("state") == "ALARM":
+        if not warned:
+            say("  The alarm is still red from an earlier test; waiting for it to clear first...", YELLOW)
+            warned = True
         time.sleep(poll)
 
 
@@ -234,10 +278,21 @@ def main():
     parser.add_argument("--now", action="store_true", help="investigate immediately instead of waiting for ALARM")
     parser.add_argument("--poll", type=int, default=15)
     parser.add_argument("--model", help="Bedrock model or inference profile ID")
+    parser.add_argument("--load", type=int, metavar="SECONDS",
+                        help="also run the ticket drop in this window (one-terminal demo)")
     args = parser.parse_args()
 
     model_id = args.model or pick_model("opus")
-    alarm = describe_alarm() if args.now else wait_for_alarm(args.poll)
+    load = None
+    if args.load and not args.now:
+        wait_until_ok(args.poll)
+        say(f"\n{BOLD}AIOps agent is watching alarm {ALARM} (state: OK).{RESET}")
+        ask("Press Enter to start the noon ticket drop...")
+        load = TicketDrop(args.load)
+    alarm = describe_alarm() if args.now else wait_for_alarm(args.poll, load)
+    if load:
+        load.stop()
+        say("  (ticket drop stopped: the alarm has fired)", DIM)
     say(f"\n{RED}{BOLD}ALARM: {ALARM}{RESET}  {alarm.get('reason', '')}")
     say(f"{BOLD}AIOps agent investigating with {model_id}{RESET}")
 
@@ -278,7 +333,9 @@ def main():
         say("Fix not approved. Nothing changed.", YELLOW)
         return
     apply_and_commit(staged, f"Fix from AIOps agent: {report.get('title', 'incident fix')}\n\nApproved by a human reviewer. See {record}.")
-    deploy_gate()
+    if deploy_gate() and args.load:
+        if ask("\nRe-run the ticket drop to verify the fix? [y/N]") == "y":
+            subprocess.run(LOAD + ["--seconds", "20"], cwd=REPO, check=False)
 
 
 if __name__ == "__main__":
