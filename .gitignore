@@ -6,3 +6,4 @@ infra/build/
 __pycache__/
 .venv/
 .DS_Store
+.bedrock-models.json

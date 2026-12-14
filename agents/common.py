@@ -49,10 +49,12 @@ def _version_key(profile_id):
     return tuple(nums)
 
 
-def pick_model(family="sonnet"):
-    """Use BEDROCK_MODEL_ID if set, otherwise the newest Claude <family> inference profile in this Region."""
-    if os.environ.get("BEDROCK_MODEL_ID"):
-        return os.environ["BEDROCK_MODEL_ID"]
+FAMILIES = ("opus", "sonnet", "haiku")
+CACHE = REPO / ".bedrock-models.json"  # gitignored: which model worked last time, per family
+
+
+def claude_candidates(prefer="sonnet"):
+    """All Claude inference profiles in this Region: preferred family first, newest first."""
     bedrock = boto3.client("bedrock", region_name=REGION)
     ids, token = [], None
     while True:
@@ -65,13 +67,60 @@ def pick_model(family="sonnet"):
         if not token:
             break
     geo = REGION.split("-")[0]  # us, eu, ap ...
-    matches = [i for i in ids if i.startswith(f"{geo}.anthropic.claude-{family}-")]
-    if not matches:
-        raise SystemExit(
-            f"No Claude {family} inference profile found in {REGION}. "
-            "Set BEDROCK_MODEL_ID, or enable Anthropic models in the Bedrock console (Model access)."
+    order = [prefer] + [f for f in FAMILIES if f != prefer]
+    out = []
+    for fam in order:
+        fam_ids = [i for i in ids if re.match(rf"^({geo}|global)\.anthropic\.claude-{fam}-", i)]
+        # newest first; for the same model prefer the regional (geo) profile over global
+        out += sorted(fam_ids, key=lambda i: (_version_key(i), i.startswith(geo)), reverse=True)
+    return out
+
+
+def model_works(model_id):
+    """One tiny call (a few tokens). Returns (ok, message)."""
+    try:
+        r = boto3.client("bedrock-runtime", region_name=REGION).converse(
+            modelId=model_id, messages=[{"role": "user", "content": [{"text": "Reply with the single word OK."}]}],
+            inferenceConfig={"maxTokens": 10},
         )
-    return max(matches, key=_version_key)
+        return True, r["output"]["message"]["content"][0]["text"].strip()
+    except Exception as exc:
+        msg = str(exc)
+        return False, f"{type(exc).__name__}: {msg[:160]}"
+
+
+def pick_model(family="sonnet", verbose=False):
+    """BEDROCK_MODEL_ID if set; else the newest Claude model this account can actually call,
+    trying the preferred family first and falling back to the others."""
+    if os.environ.get("BEDROCK_MODEL_ID"):
+        return os.environ["BEDROCK_MODEL_ID"]
+    try:
+        cached = json.loads(CACHE.read_text()).get(family)
+    except Exception:
+        cached = None
+    if cached and model_works(cached)[0]:
+        return cached
+
+    candidates = claude_candidates(family)
+    if not candidates:
+        raise SystemExit(f"No Claude inference profiles found in {REGION}. Set BEDROCK_MODEL_ID.")
+    for model_id in candidates:
+        ok, msg = model_works(model_id)
+        if verbose or not ok:
+            say(f"  {'✓' if ok else '✗'} {model_id}  {'' if ok else msg}", GREEN if ok else DIM)
+        if ok:
+            try:
+                data = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+            except Exception:
+                data = {}
+            data[family] = model_id
+            CACHE.write_text(json.dumps(data, indent=2))
+            return model_id
+    raise SystemExit(
+        "No Claude model on Bedrock is available to this account yet. In the AWS console open "
+        "Amazon Bedrock (us-east-1) -> Model catalog -> a Claude model, and submit the Anthropic "
+        "use-case form; then try again."
+    )
 
 
 # ---------------------------------------------------------------------------
