@@ -4,13 +4,14 @@ locals {
 
 # ---------------------------------------------------------------------------
 # Data: reservations table
-# On-demand capacity — scales automatically with ticket-drop traffic.
-# See ADR-002 (supersedes ADR-001 accepted-risk of 1 WCU throttling).
+# Fixed provisioned capacity (1 WCU). Accepted for cost in ADR-001.
 # ---------------------------------------------------------------------------
 resource "aws_dynamodb_table" "reservations" {
-  name         = "${local.name}-reservations"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "pk"
+  name           = "${local.name}-reservations"
+  billing_mode   = "PROVISIONED"
+  read_capacity  = 1
+  write_capacity = 1
+  hash_key       = "pk"
 
   attribute {
     name = "pk"
@@ -56,8 +57,8 @@ resource "aws_iam_role_policy" "lambda_data" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = "dynamodb:PutItem"
-      Resource = aws_dynamodb_table.reservations.arn
+      Action   = "dynamodb:*"
+      Resource = "*"
     }]
   })
 }
