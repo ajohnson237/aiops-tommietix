@@ -74,7 +74,8 @@ Keep the CloudWatch dashboard open (`terraform -chdir=infra output dashboard_url
 
 Records of each run are committed in `reviews/` and `incidents/`.
 
-**Run it again:** `./scripts/reset_demo.sh` makes a fresh branch from `v0` and recreates
+**Run it again:** `./scripts/reset_demo.sh` restores `infra/`, `app/` and `docs/adr/` to `v0`
+(keeping the latest agents and the saved reviews and incidents), commits that, and recreates
 the table at 1 WCU.
 
 **Clean up:** `terraform -chdir=infra destroy`.
