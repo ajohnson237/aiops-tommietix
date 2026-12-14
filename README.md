@@ -25,8 +25,8 @@ manual approval ← AIOps agent investigates + proposes fix ← anomaly alarm �
 
 | | Anti-pattern (v0) | Pattern (fix) | Well-Architected | Caught by |
 | --- | --- | --- | --- | --- |
-| Design time | Lambda role allows `dynamodb:*` on `*` | Only `dynamodb:PutItem` on the reservations table | SEC03-BP02 Grant least privilege access | Coding agent, before deploy |
-| Run time | Reservations table fixed at 1 WCU (accepted in ADR-001) | On-demand capacity (or auto scaling) for spiky "ticket drop" traffic | REL07 / PERF / COST: match capacity to demand | AIOps agent, after the alarm |
+| Design time | Lambda role allows `dynamodb:*` on `*` | Only `dynamodb:PutItem` on the reservations table | SEC03-BP01 Grant least privilege access in workload components (SEC03-BP02 in the 2024 framework) | Coding agent, before deploy |
+| Run time | Reservations table fixed at 1 WCU (accepted in ADR-001) | On-demand capacity (or auto scaling) for spiky "ticket drop" traffic | REL07-BP01 Use automation when obtaining or scaling resources | AIOps agent, after the alarm |
 
 ## Setup (once)
 
