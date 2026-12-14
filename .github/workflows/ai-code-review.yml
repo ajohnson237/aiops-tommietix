@@ -1,0 +1,55 @@
+# Stage 2 of the loop: the AI coding agent reviews every pull request that
+# changes the infrastructure or app code, and posts its findings as a comment.
+# A human then decides which fixes to apply and approves the merge (stage 3).
+name: AI coding agent review
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "app/**"
+      - "docs/adr/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install boto3
+
+      - name: AWS credentials (Bedrock invoke only)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Run the coding agent (Claude on Amazon Bedrock)
+        env:
+          BEDROCK_MODEL_ID: ${{ vars.BEDROCK_MODEL_ID }}
+        run: python3 agents/code_review.py --ci --output review.md
+
+      - name: Post the review on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md
+
+      - name: Add the review to the job summary
+        if: always()
+        run: test -f review.md && cat review.md >> "$GITHUB_STEP_SUMMARY" || true

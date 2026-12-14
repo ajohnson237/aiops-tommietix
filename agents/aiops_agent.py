@@ -15,7 +15,7 @@ import time
 
 import boto3
 
-from common import (BOLD, CYAN, DIM, GREEN, RED, REGION, REPO_TOOLS, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
+from common import (BOLD, RESET, CYAN, DIM, GREEN, RED, REGION, REPO_TOOLS, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
                     commit_record, deploy_gate, pick_model, plan_edits, recent_git_commits, run_agent, say,
                     show_diff, write_record)
 

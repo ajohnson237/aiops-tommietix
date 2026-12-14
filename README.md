@@ -13,8 +13,8 @@ manual approval ← AIOps agent investigates + proposes fix ← anomaly alarm �
 | Stage | Implementation |
 | --- | --- |
 | Commit | Git repo (this one); Terraform in `infra/`, Lambda code in `app/` |
-| AI coding agent review | `agents/code_review.py`: Claude Sonnet reviews `infra/`, `app/`, ADRs against the Well-Architected Framework, proposes edits for High findings |
-| Manual review & approval | You pick which findings to fix, see the diff, approve; the fix is committed |
+| AI coding agent review | `agents/code_review.py`: Claude Sonnet reviews `infra/`, `app/`, ADRs against the Well-Architected Framework, proposes edits for High findings. Runs locally, and on every pull request through GitHub Actions (`.github/workflows/ai-code-review.yml`), which posts the review as a PR comment |
+| Manual review & approval | You pick which findings to fix, see the diff, approve; the fix is committed. On GitHub: you read the agent's PR comment and merge the PR |
 | Build & deploy | `terraform apply` packages the Lambda and shows the plan; nothing changes until you type `yes` |
 | Operate & monitor | CloudWatch business metrics (EMF), DynamoDB and Lambda metrics, dashboard `tommietix` |
 | Anomaly alert | Alarm `tommietix-TicketingDegraded` (≥5 failed reservations per minute) |
@@ -44,6 +44,18 @@ git tag v0 2>/dev/null || true
 If `check_bedrock.py` fails, open the Bedrock console in us-east-1 →
 **Model catalog** → pick a Claude model and submit the one-time Anthropic use-case
 form. To pin a model: `export BEDROCK_MODEL_ID=<inference profile ID>`.
+
+## Optional: AI review on pull requests (GitHub Actions)
+
+```bash
+./scripts/setup_ci_user.sh     # IAM user that can only invoke Claude on Bedrock; prints a key once
+```
+
+Add the two printed values as repository secrets `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` (Settings → Secrets and variables → Actions). Every pull
+request that changes `infra/`, `app/` or `docs/adr/` then gets the coding agent's
+review as a comment, with suggested fixes as diffs. Delete the key after the course:
+`aws iam delete-access-key --user-name aiops-tommietix-ci --access-key-id <id>`.
 
 ## Demo (about 10 minutes)
 

@@ -4,14 +4,15 @@ Reviews the Terraform and Lambda code before it is deployed, against the AWS
 Well-Architected Framework. A human picks which findings to fix; the agent's
 edits are committed and then deployed through the Terraform approval gate.
 
-    python3 agents/code_review.py
+    python3 agents/code_review.py                       # interactive (developer terminal)
+    python3 agents/code_review.py --ci --output r.md    # GitHub Actions: write a PR comment, change nothing
 """
 
 import argparse
-import json
+import difflib
 import pathlib
 
-from common import (BOLD, CYAN, DIM, GREEN, RED, REPO, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
+from common import (BOLD, RESET, DIM, RED, REPO, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,
                     commit_record, deploy_gate, pick_model, plan_edits, run_agent, say, show_diff, write_record)
 
 SYSTEM = """You are the Reviewer, an AI coding agent for the TommieTix project. You review
@@ -95,9 +96,29 @@ def to_markdown(review, model_id, usage, files):
     return "\n".join(lines) + "\n"
 
 
+def fixes_markdown(review):
+    """Suggested fixes as diffs, for the PR comment."""
+    out = []
+    for f in review["findings"]:
+        if not f.get("edits"):
+            continue
+        try:
+            staged = plan_edits(f["edits"])
+        except ValueError as err:
+            out += ["", f"**Fix for #{f['id']}** could not be prepared: {err}"]
+            continue
+        diff = []
+        for rel, (before, after) in staged.items():
+            diff += difflib.unified_diff(before.splitlines(), after.splitlines(), f"a/{rel}", f"b/{rel}", lineterm="")
+        out += ["", f"**Suggested fix for #{f['id']} ({f['title']})**", "", "```diff", *diff, "```"]
+    return "\n".join(out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="Bedrock model or inference profile ID")
+    parser.add_argument("--ci", action="store_true", help="non-interactive: write the review, change nothing")
+    parser.add_argument("--output", default="review.md", help="with --ci: where to write the PR comment")
     args = parser.parse_args()
 
     model_id = args.model or pick_model("sonnet")
@@ -113,6 +134,14 @@ def main():
         fixable = " [fix ready]" if f.get("edits") else ""
         say(f"  #{f['id']} {f['severity']:6} {f['title']}  ({f['wa_id']}, {f['file']}:{f.get('line', '?')}){fixable}", color)
         say(f"      {f['why']}", DIM)
+
+    if args.ci:
+        body = to_markdown(review, model_id, usage, files) + fixes_markdown(review)
+        body += ("\n\n---\nPosted by the AI coding agent. A human reviewer decides which fixes to apply "
+                 "before this pull request is merged.\n")
+        pathlib.Path(args.output).write_text(body)
+        say(f"\n  PR comment written to {args.output}", DIM)
+        return
 
     record = write_record("reviews", "REVIEW", to_markdown(review, model_id, usage, files))
     commit_record(record, f"Coding agent review: {len(review['findings'])} findings")
