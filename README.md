@@ -34,7 +34,7 @@ Needs: AWS CLI signed in, Terraform ≥ 1.5, Python 3.10+.
 
 ```bash
 git clone https://github.com/ajohnson237/aiops-tommietix && cd aiops-tommietix
-python3 -m pip install boto3            # or: pip3 install --user boto3
+python3 -m pip install --user boto3 'botocore[crt]'
 python3 agents/check_bedrock.py         # both lines should end in "OK"
 terraform -chdir=infra init
 terraform -chdir=infra apply            # type yes  (v0: both anti-patterns)

@@ -23,14 +23,14 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text 2>/dev/null)
 export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 ok "Region us-east-1"
 
-step "3/5  Python library boto3"
-if python3 -c "import boto3" 2>/dev/null; then
-  ok "boto3 already installed"
+step "3/5  Python library boto3 (with CRT, needed for 'aws login' credentials)"
+if python3 -c "import boto3, awscrt" 2>/dev/null; then
+  ok "boto3 + awscrt already installed"
 else
-  python3 -m pip install --user -q boto3 2>/dev/null \
-    || python3 -m pip install --user --break-system-packages -q boto3 \
-    || fail "Could not install boto3. Try: pip3 install boto3"
-  python3 -c "import boto3" && ok "boto3 installed" || fail "boto3 still not importable"
+  python3 -m pip install --user -q "boto3" "botocore[crt]" 2>/dev/null \
+    || python3 -m pip install --user --break-system-packages -q "boto3" "botocore[crt]" \
+    || fail "Could not install. Try: python3 -m pip install --user boto3 'botocore[crt]'"
+  python3 -c "import boto3, awscrt" && ok "boto3 + awscrt installed" || fail "boto3/awscrt still not importable"
 fi
 
 step "4/5  Testing Claude on Amazon Bedrock"

@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import time
 
+import common  # noqa: F401  (imported first: sets warning filters)
 import boto3
 
 from common import (BOLD, RESET, CYAN, DIM, GREEN, RED, REGION, REPO_TOOLS, YELLOW, EDIT_SCHEMA, apply_and_commit, ask,

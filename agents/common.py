@@ -9,8 +9,11 @@ import pathlib
 import re
 import subprocess
 import sys
+import warnings
 
-import boto3
+warnings.filterwarnings("ignore", message="Boto3 will no longer support")
+
+import boto3  # noqa: E402
 from botocore.config import Config
 
 REPO = pathlib.Path(__file__).resolve().parents[1]

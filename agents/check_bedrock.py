@@ -3,9 +3,9 @@
     python3 agents/check_bedrock.py
 """
 
-import boto3
+from common import REGION, pick_model  # imported first: sets warning filters
 
-from common import REGION, pick_model
+import boto3
 
 for family in ("sonnet", "opus"):
     try:
